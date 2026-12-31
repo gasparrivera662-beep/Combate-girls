@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ESCUADRÓN VS MECHAS — Chibi Tactical HTML5</title>
+<style>
+  :root {
+    --bg: #0b0e17;
+    --panel: rgba(15, 20, 34, 0.9);
+    --border: #2c3959;
+    --cyan: #2de2ff;
+    --amber: #ffbe2e;
+    --crimson: #ff3b6b;
+    --green: #38f29d;
+    --text: #eef4ff;
+    --muted: #8ea0c4;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  canvas#game {
+    display: block; width: 100vw; height: 100vh;
+  }
+  .top-bar {
+    position: fixed; top: 10px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    pointer-events: none; z-index: 5;
+  }
+  .pill {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700;
+    letter-spacing: 0.4px; box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  }
+  .pill span { color: var(--cyan); }
+  .pill .gold { color: var(--amber); }
+  .toolbar {
+    display: flex; gap: 6px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end;
+  }
+  button {
+    font-family: inherit; font-weight: 700; font-size: 11px;
+    background: #172038; color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 7px 10px; cursor: pointer; transition: 0.14s ease;
+  }
+  button:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); transform: translateY(-1px); }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+  button.active { background: #1e335c; border-color: var(--cyan); color: var(--cyan); }
+  button.armed { background: #4a1930; border-color: var(--crimson); color: #ffd6e2; box-shadow: 0 0 16px rgba(255,59,107,0.45); }
+
+  .roster-dock {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+    display: grid; grid-template-columns: repeat(5, minmax(126px, 168px));
+    gap: 8px; z-index: 5; max-width: calc(100vw - 20px);
+  }
+  .unit-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 7px 9px; cursor: pointer;
+    position: relative; overflow: hidden; transition: 0.14s ease;
+  }
+  .unit-card:hover { border-color: var(--cyan); }
+  .unit-card.ready { border-color: var(--amber); box-shadow: 0 0 14px rgba(255,190,46,0.28); }
+  .unit-card.armed { border-color: var(--crimson); box-shadow: 0 0 18px rgba(255,59,107,0.55); }
+  .unit-card.ko { opacity: 0.45; filter: grayscale(0.8); }
+  .uc-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; }
+  .uc-role { color: var(--muted); font-size: 10px; margin-bottom: 4px; }
+  .bar { height: 5px; background: #0a0e18; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .bar > i { display: block; height: 100%; transition: width 0.08s linear; }
+  .hp-fill { background: linear-gradient(90deg, #27d980, #76ffbe); }
+  .sh-fill { background: linear-gradient(90deg, #2de2ff, #7af0ff); }
+  .ult-fill { background: linear-gradient(90deg, #ff9d00, #ffe066); }
+  .uc-meta { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted); margin-top: 4px; }
+
+  .debug-panel {
+    position: fixed; top: 56px; right: 12px; width: 252px; z-index: 8;
+    background: rgba(12, 16, 28, 0.95); border: 1px solid var(--cyan);
+    border-radius: 10px; padding: 10px 12px; font-size: 11px; line-height: 1.5;
+  }
+  .debug-panel.hidden { display: none; }
+  .debug-panel .row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+
+  .overlay {
+    position: fixed; inset: 0; background: rgba(6, 9, 16, 0.78);
+    display: none; align-items: center; justify-content: center; z-index: 12;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: #121829; border: 1px solid var(--cyan); border-radius: 14px;
+    padding: 22px 26px; text-align: center; max-width: 380px; width: 92%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  .modal h2 { margin: 0 0 8px; font-size: 22px; color: var(--cyan); }
+  .modal p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+  .toast {
+    position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 20, 34, 0.94); border: 1px solid var(--amber);
+    color: var(--text); padding: 7px 14px; border-radius: 8px; font-size: 12px;
+    font-weight: 700; z-index: 10; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  .hint {
+    position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
+    background: rgba(255, 59, 107, 0.2); border: 1px solid var(--crimson);
+    color: #ffd9e3; padding: 5px 14px; border-radius: 999px; font-size: 12px;
+    font-weight: 700; z-index: 6; display: none; pointer-events: none;
+  }
+  .hint.show { display: block; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="top-bar">
+  <div class="pill">
+    NIVEL <span id="hudLv">1</span> · OLEADA <span id="hudWave">1/5</span> ·
+    BAJAS <span class="gold" id="hudKills">0</span> ·
+    <span id="hudWaveTag" style="color:var(--green)">EQUILIBRADA</span>
+  </div>
+  <div class="toolbar">
+    <button id="btnSpeed">Velocidad: 1x</button>
+    <button id="btnAuto">Auto-Ulti: OFF</button>
+    <button id="btnSfx" class="active">SFX: ON</button>
+    <button id="btnDebug">Debug [F3]</button>
+  </div>
+</div>
+
+<div class="hint" id="targetHint">FRANCOTIRADOR: Mueve el círculo y haz CLIC sobre los mechas para bombardear (ESC para cancelar)</div>
+<div class="toast" id="toast"></div>
+
+<div class="roster-dock" id="rosterDock"></div>
+
+<div class="debug-panel hidden" id="debugPanel">
+  <div style="color:var(--cyan);font-weight:800;margin-bottom:4px;">DEBUG / PLAYTEST</div>
+  <div>FPS: <span id="dbgFps">0</span> · MECHAS: <span id="dbgMechs">0</span></div>
+  <div>BUFF EQUIPO: <span id="dbgBuff">0.0s</span></div>
+  <div class="row">
+    <button id="dbgCharge">Cargar Ultis</button>
+    <button id="dbgHeal">Curar Equipo</button>
+    <button id="dbgWave">Saltar Oleada</button>
+    <button id="dbgRestart">Reiniciar</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="modalTitle">VICTORIA</h2>
+    <p id="modalDesc">Sector despejado.</p>
+    <button id="btnModalAction" class="active" style="padding:10px 20px;font-size:13px;">Siguiente Nivel</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Audio procedural
+  let sfxOn = true, audioCtx = null;
+  function sfx(freq, dur = 0.08, type = 'triangle', vol = 0.04) {
+    if (!sfxOn) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const t = audioCtx.currentTime;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t + dur);
+    } catch {}
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  // Definición de los 5 personajes (lado derecho, mirando a la izquierda)
+  function createSquad() {
+    return [
+      {
+        id: 0, name: 'Sora', role: 'Soporte', key: '1',
+        rx: 0.77, ry: 0.44, scale: 1.0,
+        hp: 340, maxHp: 340, shield: 0, maxShield: 140,
+        ammo: 6, maxAmmo: 6, reloadTimer: 0, reloadDur: 1.5,
+        fireTimer: 0.6, fireCd: 1.15, dmg: 16,
+        aiTimer: 3.5, aiCd: 5.5,
+        ult: 35, ultRate: 5.2, ultType: 'heal_buff',
+        recoil: 0, flash: 0, bob: Math.random() * 6,
+        hair: '#e8e4dc', hairShadow: '#b8b2a6', outfit: '#eef5f2', accent: '#2de29b', eye: '#26a678'
+      },
+      {
+        id: 1, name: 'Aegis', role: 'Defensa', key: '2',
+        rx: 0.63, ry: 0.63, scale: 1.12,
+        hp: 620, maxHp: 620, shield: 120, maxShield: 360,
+        ammo: 5, maxAmmo: 5, reloadTimer: 0, reloadDur: 1.9,
+        fireTimer: 0.4, fireCd: 1.25, dmg: 22,
+        aiTimer: 4.5, aiCd: 6.5,
+        ult: 30, ultRate: 4.8, ultType: 'team_shield',
+        recoil: 0, flash: 0, bob: Math.random() * 6,
+        hair: '#2c3d63', hairShadow: '#19243d', outfit: '#4e6c99', accent: '#ffbe2e', eye: '#f2b705'
+      },
+      {
+        id: 2, name: 'Kuro', role: 'Asalto A', key: '3',
+        rx: 0.71, ry: 0.72, scale: 1.03,
+        hp: 430, maxHp: 430, shield: 0, maxShield: 160,
+        ammo: 14, maxAmmo: 14, reloadTimer: 0, reloadDur: 1.35,
+        fireTimer: 0.2, fireCd: 0.34, dmg: 15,
+        aiTimer: 3.0, aiCd: 5.0,
+        ult: 25, ultRate: 5.6, ultType: 'volley_red',
+        recoil: 0, flash: 0, bob: Math.random() * 6,
+        hair: '#2b1e28', hairShadow: '#160f15', outfit: '#282c38', accent: '#ff3b6b', eye: '#ff3b6b'
+      },
+      {
+        id: 3, name: 'Volt', role: 'Asalto B', key: '4',
+        rx: 0.85, ry: 0.74, scale: 1.02,
+        hp: 410, maxHp: 410, shield: 0, maxShield: 160,
+        ammo: 16, maxAmmo: 16, reloadTimer: 0, reloadDur: 1.25,
+        fireTimer: 0.35, fireCd: 0.30, dmg: 14,
+        aiTimer: 3.8, aiCd: 5.4,
+        ult: 25, ultRate: 5.6, ultType: 'volley_cyan',
+        recoil: 0, flash: 0, bob: Math.random() * 6,
+        hair: '#dce9f7', hairShadow: '#9db4cc', outfit: '#232b3a', accent: '#2de2ff', eye: '#2de2ff'
+      },
+      {
+        id: 4, name: 'Vesper', role: 'Francotirador', key: '5',
+        rx: 0.90, ry: 0.49, scale: 1.04,
+        hp: 350, maxHp: 350, shield: 0, maxShield: 140,
+        ammo: 3, maxAmmo: 3, reloadTimer: 0, reloadDur: 2.2,
+        fireTimer: 1.0, fireCd: 2.1, dmg: 58,
+        aiTimer: 5.0, aiCd: 7.2,
+        ult: 20, ultRate: 4.5, ultType: 'aoe_circle',
+        recoil: 0, flash: 0, bob: Math.random() * 6,
+        hair: '#26382f', hairShadow: '#14201a', outfit: '#3b4d3f', accent: '#79f26d', eye: '#5be055'
+      }
+    ];
+  }
+
+  let level = 1;
+  let wave = 1;
+  const maxWaves = 5;
+  let kills = 0;
+  let speedMult = 1;
+  let autoUlt = false;
+  let buffTimer = 0;
+  let time = 0;
+  let shake = 0;
+  let gameOver = false;
+  let levelClear = false;
+
+  let squad = createSquad();
+  let mechs = [];
+  let projectiles = [];
+  let particles = [];
+  let beams = [];
+  let popups = [];
+
+  let armedSniper = false;
+  let aimX = W * 0.25, aimY = H * 0.58;
+  const aimRadius = 92;
+
+  function waveType(w) {
+    if (w === 5) return 'JEFE';
+    if (w === 3) return 'ENJAMBRE';
+    return 'EQUILIBRADA';
+  }
+
+  function spawnMecha(type, idx, total) {
+    const scaleLv = 1 + (level - 1) * 0.28;
+    const laneY = H * (0.42 + ((idx % 4) * 0.125) + (Math.random() - 0.5) * 0.04);
+    const laneX = W * (0.11 + (idx % 3) * 0.085 + (type === 'boss' ? 0.08 : 0));
+    const base = {
+      light:   { hp: 135, dmg: 12, cd: 2.3, r: 24, col: '#7c8ba3', eye: '#ff5252', label: 'LIGERO' },
+      heavy:   { hp: 310, dmg: 20, cd: 3.6, r: 34, col: '#5a6375', eye: '#ff9d2e', label: 'BLINDADO' },
+      gunner:  { hp: 190, dmg: 30, cd: 4.4, r: 29, col: '#695c78', eye: '#ff3b6b', label: 'ARTILLERO' },
+      boss:    { hp: 1150 * (1 + (level - 1) * 0.35), dmg: 36, cd: 3.1, r: 54, col: '#3e4459', eye: '#ff1e56', label: 'JEFE MECHA' }
+    }[type];
+    const maxHp = Math.round(base.hp * (type === 'boss' ? 1 : scaleLv));
+    return {
+      id: Math.random(),
+      type, label: base.label,
+      x: laneX, y: laneY,
+      baseX: laneX, baseY: laneY,
+      hp: maxHp, maxHp,
+      dmg: Math.round(base.dmg * scaleLv),
+      cd: base.cd, timer: base.cd * (0.5 + Math.random() * 0.6),
+      telegraph: 0,
+      flash: 0, recoil: 0,
+      r: base.r, col: base.col, eye: base.eye,
+      stunTimer: 0,
+      bob: Math.random() * 6
+    };
+  }
+
+  function startWave(w) {
+    wave = w;
+    mechs = [];
+    const list = [];
+    if (w === 1 || w === 2 || w === 4) {
+      list.push('light', 'light', 'heavy', 'gunner');
+      if (w === 4) list.push('heavy');
+    } else if (w === 3) {
+      list.push('light', 'light', 'light', 'heavy', 'heavy', 'gunner', 'gunner');
+    } else if (w === 5) {
+      list.push('boss', 'light', 'light', 'heavy', 'gunner');
+    }
+    list.forEach((t, i) => mechs.push(spawnMecha(t, i, list.length)));
+    const tag = waveType(w);
+    document.getElementById('hudWaveTag').textContent = tag;
+    document.getElementById('hudWaveTag').style.color =
+      tag === 'JEFE' ? 'var(--crimson)' : tag === 'ENJAMBRE' ? 'var(--amber)' : 'var(--green)';
+    toast(`Nivel ${level} · Oleada ${wave}/${maxWaves} (${tag})`);
+  }
+
+  function resetGame(nextLv = false) {
+    if (!nextLv) {
+      level = 1; kills = 0; squad = createSquad();
+    } else {
+      level++;
+      squad.forEach(u => {
+        u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.45);
+        u.shield = Math.max(u.shield, 80);
+        u.ult = Math.min(100, u.ult + 25);
+      });
+    }
+    projectiles = []; particles = []; beams = []; popups = [];
+    buffTimer = 0; gameOver = false; levelClear = false; armedSniper = false;
+    document.getElementById('overlay').classList.remove('show');
+    document.getElementById('targetHint').classList.remove('show');
+    startWave(1);
+  }
+
+  function addPopup(x, y, text, color = '#fff') {
+    popups.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+  }
+
+  function spawnParticles(x, y, color, count = 8, spd = 140) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = (0.3 + Math.random() * 0.8) * spd;
+      particles.push({
+        x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+        life: 0.35 + Math.random() * 0.3, maxLife: 0.65,
+        color, size: 2 + Math.random() * 3
+      });
+    }
+  }
+
+  function unitPos(u) {
+    return { x: W * u.rx + u.recoil, y: H * u.ry + Math.sin(time * 3 + u.bob) * 3 };
+  }
+
+  function damageMech(m, dmg, color = '#ffe066') {
+    if (m.hp <= 0) return;
+    m.hp -= dmg;
+    m.flash = 0.12;
+    m.recoil = -7;
+    addPopup(m.x + (Math.random() - 0.5) * 20, m.y - m.r - 8, `-${Math.round(dmg)}`, color);
+    spawnParticles(m.x, m.y, color, 5, 110);
+    if (m.hp <= 0) {
+      m.hp = 0;
+      kills++;
+      spawnParticles(m.x, m.y, '#ff9d2e', 20, 220);
+      sfx(130, 0.22, 'sawtooth', 0.06);
+    }
+  }
+
+  function damageSquad(dmg, color = '#ff5277') {
+    const alive = squad.filter(u => u.hp > 0);
+    if (!alive.length) return;
+    const target = alive[Math.floor(Math.random() * alive.length)];
+    let rem = dmg;
+    if (target.shield > 0) {
+      const abs = Math.min(target.shield, rem);
+      target.shield -= abs;
+      rem -= abs;
+      addPopup(W * target.rx, H * target.ry - 48, `ESC -${Math.round(abs)}`, '#2de2ff');
+    }
+    if (rem > 0) {
+      target.hp = Math.max(0, target.hp - rem);
+      target.flash = 0.16;
+      target.recoil = 9;
+      addPopup(W * target.rx, H * target.ry - 48, `-${Math.round(rem)}`, color);
+      spawnParticles(W * target.rx, H * target.ry, color, 7, 120);
+    }
+    shake = Math.max(shake, 5);
+    sfx(160, 0.12, 'square', 0.04);
+  }
+
+  function activateUlt(idx) {
+    const u = squad[idx];
+    if (!u || u.hp <= 0 || u.ult < 100) return;
+    if (u.ultType === 'aoe_circle') {
+      armedSniper = true;
+      aimX = mechs.length ? mechs[0].x : W * 0.26;
+      aimY = mechs.length ? mechs[0].y : H * 0.58;
+      document.getElementById('targetHint').classList.add('show');
+      toast('Apunta el círculo del Francotirador y haz clic');
+      return;
+    }
+    u.ult = 0;
+    const p = unitPos(u);
+    if (u.ultType === 'heal_buff') {
+      buffTimer = 8.0;
+      squad.forEach(a => {
+        if (a.hp <= 0) return;
+        const heal = Math.round(a.maxHp * 0.34);
+        a.hp = Math.min(a.maxHp, a.hp + heal);
+        const ap = unitPos(a);
+        addPopup(ap.x, ap.y - 52, `+${heal} HP`, '#38f29d');
+        spawnParticles(ap.x, ap.y, '#38f29d', 10, 90);
+      });
+      sfx(660, 0.25, 'triangle', 0.06);
+      toast('Sora: Curación + Mejora de equipo (8s)');
+    } else if (u.ultType === 'team_shield') {
+      squad.forEach(a => {
+        if (a.hp <= 0) return;
+        a.shield = Math.min(a.maxShield, a.shield + 220);
+        const ap = unitPos(a);
+        addPopup(ap.x, ap.y - 56, '+220 ESC', '#2de2ff');
+        spawnParticles(ap.x, ap.y, '#2de2ff', 10, 95);
+      });
+      sfx(440, 0.24, 'sine', 0.06);
+      toast('Aegis: Escudo grueso para todo el escuadrón');
+    } else if (u.ultType === 'volley_red' || u.ultType === 'volley_cyan') {
+      const isRed = u.ultType === 'volley_red';
+      const col = isRed ? '#ff3b6b' : '#2de2ff';
+      const buff = buffTimer > 0 ? 1.25 : 1.0;
+      mechs.filter(m => m.hp > 0).forEach(m => {
+        const dmg = u.dmg * 1.5 * buff;
+        beams.push({ x1: p.x - 16, y1: p.y - 6, x2: m.x, y2: m.y, col, life: 0.28 });
+        damageMech(m, dmg, col);
+      });
+      if (!isRed) {
+        mechs.forEach(m => { m.stunTimer = Math.max(m.stunTimer, 1.3); });
+      }
+      shake = Math.max(shake, 7);
+      sfx(isRed ? 520 : 740, 0.18, 'sawtooth', 0.05);
+      toast(`${u.name}: Salva +50% a todos${!isRed ? ' + EMP' : ''}`);
+    }
+  }
+
+  function detonateSniperCircle(x, y) {
+    const sn = squad[4];
+    sn.ult = 0;
+    armedSniper = false;
+    document.getElementById('targetHint').classList.remove('show');
+    const p = unitPos(sn);
+    beams.push({ x1: p.x - 20, y1: p.y - 8, x2: x, y2: y, col: '#79f26d', life: 0.36 });
+    particles.push({ x, y, vx: 0, vy: 0, life: 0.45, maxLife: 0.45, color: '#79f26d', size: aimRadius, ring: true });
+    const buff = buffTimer > 0 ? 1.25 : 1.0;
+    mechs.forEach(m => {
+      if (m.hp > 0 && Math.hypot(m.x - x, m.y - y) <= aimRadius + m.r * 0.6) {
+        damageMech(m, 260 * buff, '#79f26d');
+      }
+    });
+    shake = Math.max(shake, 11);
+    sfx(110, 0.3, 'sawtooth', 0.07);
+    toast('Vesper: Bombardeo de área detonado');
+  }
+
+  // HUD Roster
+  const dock = document.getElementById('rosterDock');
+  function buildRoster() {
+    dock.innerHTML = '';
+    squad.forEach((u, i) => {
+      const card = document.createElement('div');
+      card.className = 'unit-card';
+      card.id = `card-${i}`;
+      card.innerHTML = `
+        <div class="uc-top"><span>[${u.key}] ${u.name}</span><span id="uc-ult-txt-${i}">0%</span></div>
+        <div class="uc-role">${u.role}</div>
+        <div class="bar"><i class="hp-fill" id="uc-hp-${i}" style="width:100%"></i></div>
+        <div class="bar"><i class="sh-fill" id="uc-sh-${i}" style="width:0%"></i></div>
+        <div class="bar"><i class="ult-fill" id="uc-ult-${i}" style="width:0%"></i></div>
+        <div class="uc-meta"><span id="uc-ammo-${i}">Cargador</span><span id="uc-ai-${i}">IA</span></div>
+      `;
+      card.addEventListener('click', () => activateUlt(i));
+      dock.appendChild(card);
+    });
+  }
+  buildRoster();
+
+  function syncRosterUI() {
+    squad.forEach((u, i) => {
+      const card = document.getElementById(`card-${i}`);
+      card.classList.toggle('ko', u.hp <= 0);
+      card.classList.toggle('ready', u.hp > 0 && u.ult >= 100 && !(armedSniper && i === 4));
+      card.classList.toggle('armed', armedSniper && i === 4);
+      document.getElementById(`uc-hp-${i}`).style.width = `${(u.hp / u.maxHp) * 100}%`;
+      document.getElementById(`uc-sh-${i}`).style.width = `${(u.shield / u.maxShield) * 100}%`;
+      document.getElementById(`uc-ult-${i}`).style.width = `${u.ult}%`;
+      document.getElementById(`uc-ult-txt-${i}`).textContent = u.ult >= 100 ? 'LISTA' : `${Math.floor(u.ult)}%`;
+      document.getElementById(`uc-ammo-${i}`).textContent =
+        u.reloadTimer > 0 ? 'Recargando...' : `Balas ${u.ammo}/${u.maxAmmo}`;
+      document.getElementById(`uc-ai-${i}`).textContent = `IA ${Math.max(0, u.aiTimer).toFixed(1)}s`;
+    });
+  }
+
+  // Controles
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    aimX = e.clientX - rect.left;
+    aimY = e.clientY - rect.top;
+  });
+  canvas.addEventListener('click', e => {
+    if (!armedSniper) return;
+    const rect = canvas.getBoundingClientRect();
+    detonateSniperCircle(e.clientX - rect.left, e.clientY - rect.top);
+  });
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Escape' && armedSniper) {
+      armedSniper = false;
+      document.getElementById('targetHint').classList.remove('show');
+    }
+    if (['Digit1','Digit2','Digit3','Digit4','Digit5'].includes(e.code)) {
+      activateUlt(Number(e.code.replace('Digit', '')) - 1);
+    }
+    if (e.code === 'F3') {
+      e.preventDefault();
+      document.getElementById('debugPanel').classList.toggle('hidden');
+    }
+  });
+
+  document.getElementById('btnSpeed').addEventListener('click', e => {
+    speedMult = speedMult === 1 ? 2 : speedMult === 2 ? 0.5 : 1;
+    e.target.textContent = `Velocidad: ${speedMult}x`;
+  });
+  document.getElementById('btnAuto').addEventListener('click', e => {
+    autoUlt = !autoUlt;
+    e.target.textContent = `Auto-Ulti: ${autoUlt ? 'ON' : 'OFF'}`;
+    e.target.classList.toggle('active', autoUlt);
+  });
+  document.getElementById('btnSfx').addEventListener('click', e => {
+    sfxOn = !sfxOn;
+    e.target.textContent = `SFX: ${sfxOn ? 'ON' : 'OFF'}`;
+    e.target.classList.toggle('active', sfxOn);
+  });
+  document.getElementById('btnDebug').addEventListener('click', () => {
+    document.getElementById('debugPanel').classList.toggle('hidden');
+  });
+
+  document.getElementById('dbgCharge').addEventListener('click', () => squad.forEach(u => { if (u.hp > 0) u.ult = 100; }));
+  document.getElementById('dbgHeal').addEventListener('click', () => squad.forEach(u => { if (u.hp > 0) { u.hp = u.maxHp; u.shield = 160; } }));
+  document.getElementById('dbgWave').addEventListener('click', () => { mechs = []; });
+  document.getElementById('dbgRestart').addEventListener('click', () => resetGame(false));
+
+  document.getElementById('btnModalAction').addEventListener('click', () => {
+    if (levelClear) resetGame(true);
+    else resetGame(false);
+  });
+
+  function update(dt) {
+    if (gameOver || levelClear) return;
+    const d = dt * speedMult;
+    time += d;
+    if (buffTimer > 0) buffTimer = Math.max(0, buffTimer - d);
+    shake = Math.max(0, shake - d * 28);
+
+    const aliveMechs = mechs.filter(m => m.hp > 0);
+    if (aliveMechs.length === 0) {
+      if (wave < maxWaves) {
+        startWave(wave + 1);
+      } else {
+        levelClear = true;
+        document.getElementById('modalTitle').textContent = `NIVEL ${level} COMPLETADO`;
+        document.getElementById('modalDesc').textContent = `Bajas totales: ${kills}. ¡Listo para el siguiente sector!`;
+        document.getElementById('btnModalAction').textContent = 'Siguiente Nivel';
+        document.getElementById('overlay').classList.add('show');
+      }
+      return;
+    }
+
+    const aliveSquad = squad.filter(u => u.hp > 0);
+    if (aliveSquad.length === 0) {
+      gameOver = true;
+      document.getElementById('modalTitle').textContent = 'ESCUADRÓN CAÍDO';
+      document.getElementById('modalDesc').textContent = `Llegaste al Nivel ${level} · Oleada ${wave}/${maxWaves}.`;
+      document.getElementById('btnModalAction').textContent = 'Reintentar';
+      document.getElementById('overlay').classList.add('show');
+      return;
+    }
+
+    // Actualizar escuadrón
+    const buffDmg = buffTimer > 0 ? 1.35 : 1.0;
+    const buffRate = buffTimer > 0 ? 1.3 : 1.0;
+
+    squad.forEach((u, i) => {
+      u.recoil *= Math.pow(0.05, d);
+      u.flash = Math.max(0, u.flash - d);
+      if (u.hp <= 0) return;
+
+      u.ult = Math.min(100, u.ult + u.ultRate * buffRate * d);
+      if (autoUlt && u.ult >= 100 && !armedSniper) activateUlt(i);
+
+      // IA autónoma
+      u.aiTimer -= d;
+      if (u.aiTimer <= 0) {
+        u.aiTimer = u.aiCd;
+        const p = unitPos(u);
+        if (u.ultType === 'heal_buff') {
+          const low = [...aliveSquad].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+          low.hp = Math.min(low.maxHp, low.hp + 55);
+          addPopup(W * low.rx, H * low.ry - 44, '+55 IA', '#38f29d');
+        } else if (u.ultType === 'team_shield') {
+          const low = [...aliveSquad].sort((a, b) => a.shield - b.shield)[0];
+          low.shield = Math.min(low.maxShield, low.shield + 75);
+          addPopup(W * low.rx, H * low.ry - 44, '+75 ESC IA', '#2de2ff');
+        } else {
+          const target = aliveMechs[Math.floor(Math.random() * aliveMechs.length)];
+          damageMech(target, u.dmg * 1.45 * buffDmg, u.accent);
+          beams.push({ x1: p.x - 14, y1: p.y - 6, x2: target.x, y2: target.y, col: u.accent, life: 0.16 });
+        }
+      }
+
+      // Recarga y disparo base
+      if (u.reloadTimer > 0) {
+        u.reloadTimer -= d;
+        if (u.reloadTimer <= 0) u.ammo = u.maxAmmo;
+        return;
+      }
+      u.fireTimer -= d;
+      if (u.fireTimer <= 0) {
+        u.fireTimer = u.fireCd / buffRate;
+        u.ammo--;
+        const p = unitPos(u);
+        const target = aliveMechs[Math.floor(Math.random() * aliveMechs.length)];
+        const ang = Math.atan2(target.y - (p.y - 6), target.x - (p.x - 14));
+        projectiles.push({
+          fromPlayer: true,
+          x: p.x - 14, y: p.y - 6,
+          vx: Math.cos(ang) * 620, vy: Math.sin(ang) * 620,
+          dmg: u.dmg * buffDmg,
+          color: u.accent,
+          targetId: target.id
+        });
+        u.recoil = 5;
+        if (u.ammo <= 0) u.reloadTimer = u.reloadDur;
+      }
+    });
+
+    // Actualizar mechas
+    aliveMechs.forEach(m => {
+      m.flash = Math.max(0, m.flash - d);
+      m.recoil *= Math.pow(0.05, d);
+      if (m.stunTimer > 0) {
+        m.stunTimer -= d;
+        return;
+      }
+      m.timer -= d;
+      if (m.timer <= 0.65 && m.timer > 0) m.telegraph = 1;
+      else m.telegraph = 0;
+
+      if (m.timer <= 0) {
+        m.timer = m.cd;
+        m.recoil = -8;
+        const target = aliveSquad[Math.floor(Math.random() * aliveSquad.length)];
+        const tp = unitPos(target);
+        const ang = Math.atan2(tp.y - m.y, tp.x - m.x);
+        projectiles.push({
+          fromPlayer: false,
+          x: m.x + m.r * 0.6, y: m.y,
+          vx: Math.cos(ang) * (m.type === 'light' ? 360 : 280),
+          vy: Math.sin(ang) * (m.type === 'light' ? 360 : 280),
+          dmg: m.dmg,
+          color: m.eye
+        });
+      }
+    });
+
+    // Proyectiles
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const pr = projectiles[i];
+      pr.x += pr.vx * d;
+      pr.y += pr.vy * d;
+      let hit = false;
+      if (pr.fromPlayer) {
+        for (const m of aliveMechs) {
+          if (Math.hypot(m.x - pr.x, m.y - pr.y) < m.r + 8) {
+            damageMech(m, pr.dmg, pr.color);
+            hit = true;
+            break;
+          }
+        }
+      } else {
+        for (const u of aliveSquad) {
+          const up = unitPos(u);
+          if (Math.hypot(up.x - pr.x, up.y - pr.y) < 28) {
+            damageSquad(pr.dmg, pr.color);
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit || pr.x < -40 || pr.x > W + 40 || pr.y < -40 || pr.y > H + 40) {
+        projectiles.splice(i, 1);
+      }
+    }
+
+    // Efectos
+    for (let i = beams.length - 1; i >= 0; i--) {
+      beams[i].life -= d;
+      if (beams[i].life <= 0) beams.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.life -= d;
+      pt.x += pt.vx * d;
+      pt.y += pt.vy * d;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pp = popups[i];
+      pp.life -= d;
+      pp.y -= 32 * d;
+      if (pp.life <= 0) popups.splice(i, 1);
+    }
+
+    // HUD
+    document.getElementById('hudLv').textContent = level;
+    document.getElementById('hudWave').textContent = `${wave}/${maxWaves}`;
+    document.getElementById('hudKills').textContent = kills;
+    document.getElementById('dbgMechs').textContent = aliveMechs.length;
+    document.getElementById('dbgBuff').textContent = `${buffTimer.toFixed(1)}s`;
+    syncRosterUI();
+  }
+
+  function drawArena() {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#0c1222');
+    grad.addColorStop(0.62, '#17233d');
+    grad.addColorStop(1, '#0d1320');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Suelo táctico con cuadrícula
+    const floorY = H * 0.78;
+    ctx.fillStyle = '#141e33';
+    ctx.fillRect(0, floorY, W, H - floorY);
+    ctx.strokeStyle = 'rgba(45, 226, 255, 0.14)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 56) {
+      ctx.beginPath(); ctx.moveTo(x, floorY); ctx.lineTo(x + (x - W * 0.5) * 0.25, H); ctx.stroke();
+    }
+    for (let y = floorY; y < H; y += 26) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Aura de buff del equipo
+    if (buffTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 242, 157, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(W * 0.77, H * 0.62, W * 0.21, H * 0.22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawChibiUnit(u) {
+    const p = unitPos(u);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(u.scale, u.scale);
+
+    // Sombra
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath(); ctx.ellipse(0, 32, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Escudo hexagonal de Aegis o escudo activo
+    if (u.id === 1 || u.shield > 0) {
+      ctx.save();
+      ctx.strokeStyle = u.id === 1 ? 'rgba(255,190,46,0.85)' : 'rgba(45,226,255,0.55)';
+      ctx.fillStyle = u.id === 1 ? 'rgba(255,190,46,0.16)' : 'rgba(45,226,255,0.10)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(-24, 2, 11, 34, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    const flash = u.flash > 0;
+    const outline = '#0c101a';
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = outline;
+
+    // Piernas
+    ctx.fillStyle = flash ? '#fff' : u.hairShadow;
+    ctx.fillRect(-11, 14, 8, 17);
+    ctx.fillRect(3, 14, 8, 17);
+
+    // Torso
+    ctx.fillStyle = flash ? '#fff' : u.outfit;
+    ctx.beginPath();
+    ctx.roundRect(-14, -4, 28, 22, 7);
+    ctx.fill(); ctx.stroke();
+
+    // Acento táctico
+    ctx.fillStyle = flash ? '#fff' : u.accent;
+    ctx.fillRect(-8, 4, 16, 4);
+
+    // Cabeza chibi
+    ctx.fillStyle = flash ? '#fff' : '#ffe2cf';
+    ctx.beginPath();
+    ctx.arc(0, -20, 20, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    // Ojos anime (mirando a la izquierda)
+    if (!flash) {
+      ctx.fillStyle = u.eye;
+      ctx.beginPath(); ctx.arc(-9, -19, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(3, -19, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(-10, -20.5, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(2, -20.5, 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Cabello / tocado militar
+    ctx.fillStyle = flash ? '#fff' : u.hair;
+    ctx.beginPath();
+    ctx.arc(1, -24, 21.5, Math.PI * 0.92, Math.PI * 2.15);
+    ctx.fill(); ctx.stroke();
+
+    // Arma apuntando a la izquierda
+    ctx.fillStyle = flash ? '#fff' : '#252d3d';
+    const gunLen = u.id === 4 ? 34 : 22;
+    ctx.fillRect(-14 - gunLen, -2, gunLen, 7);
+    ctx.strokeRect(-14 - gunLen, -2, gunLen, 7);
+    ctx.fillStyle = u.accent;
+    ctx.fillRect(-18, -1, 5, 4);
+
+    ctx.restore();
+
+    // Barra HP flotante
+    const bw = 46;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(p.x - bw / 2, p.y - 54, bw, 6);
+    ctx.fillStyle = u.hp > 0 ? '#38f29d' : '#555';
+    ctx.fillRect(p.x - bw / 2, p.y - 54, bw * Math.max(0, u.hp / u.maxHp), 6);
+    if (u.shield > 0) {
+      ctx.fillStyle = '#2de2ff';
+      ctx.fillRect(p.x - bw / 2, p.y - 59, bw * Math.min(1, u.shield / u.maxShield), 3);
+    }
+  }
+
+  function drawMecha(m) {
+    if (m.hp <= 0) return;
+    const x = m.x + m.recoil;
+    const y = m.y + Math.sin(time * 2.4 + m.bob) * 3;
+    ctx.save();
+    ctx.translate(x, y);
+
+    const flash = m.flash > 0;
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath(); ctx.ellipse(0, m.r + 10, m.r * 0.9, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = '#0a0d14';
+    ctx.lineWidth = 3;
+    ctx.fillStyle = flash ? '#ffffff' : m.col;
+
+    // Chasis blindado
+    ctx.beginPath();
+    ctx.roundRect(-m.r * 0.85, -m.r * 0.85, m.r * 1.7, m.r * 1.7, 10);
+    ctx.fill(); ctx.stroke();
+
+    // Placa frontal
+    ctx.fillStyle = flash ? '#ffffff' : '#232a3a';
+    ctx.fillRect(-m.r * 0.5, -m.r * 0.45, m.r * 1.25, m.r * 0.9);
+
+    // Sensor / visor enemigo (mirando a la derecha)
+    ctx.fillStyle = m.telegraph ? '#fff066' : m.eye;
+    ctx.fillRect(m.r * 0.25, -8, m.r * 0.45, 16);
+
+    // Cañón derecho
+    ctx.fillStyle = '#181e2b';
+    ctx.fillRect(m.r * 0.7, -5, 22, 10);
+
+    if (m.stunTimer > 0) {
+      ctx.strokeStyle = '#2de2ff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-m.r, -m.r, m.r * 2, m.r * 2);
+    }
+
+    ctx.restore();
+
+    // Barra HP
+    const bw = Math.max(54, m.r * 1.8);
+    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    ctx.fillRect(x - bw / 2, y - m.r - 18, bw, 7);
+    ctx.fillStyle = m.type === 'boss' ? '#ff2a6d' : '#ff6b4a';
+    ctx.fillRect(x - bw / 2, y - m.r - 18, bw * Math.max(0, m.hp / m.maxHp), 7);
+    ctx.fillStyle = '#dce6ff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(m.label, x, y - m.r - 22);
+  }
+
+  function render() {
+    ctx.save();
+    if (shake > 0) {
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+    drawArena();
+
+    squad.forEach(drawChibiUnit);
+    mechs.forEach(drawMecha);
+
+    // Rayos / salvas
+    beams.forEach(b => {
+      ctx.save();
+      ctx.strokeStyle = b.col;
+      ctx.globalAlpha = Math.min(1, b.life * 3.5);
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+      ctx.restore();
+    });
+
+    // Proyectiles
+    projectiles.forEach(pr => {
+      ctx.fillStyle = pr.color;
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.fromPlayer ? 4.5 : 6, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // Partículas y anillos
+    particles.forEach(pt => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      if (pt.ring) {
+        ctx.strokeStyle = pt.color; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (1.3 - pt.life), 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      }
+      ctx.restore();
+    });
+
+    // Círculo movible del Francotirador
+    if (armedSniper) {
+      ctx.save();
+      ctx.strokeStyle = '#79f26d';
+      ctx.fillStyle = 'rgba(121, 242, 109, 0.14)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath(); ctx.arc(aimX, aimY, aimRadius, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(aimX - 18, aimY); ctx.lineTo(aimX + 18, aimY);
+      ctx.moveTo(aimX, aimY - 18); ctx.lineTo(aimX, aimY + 18);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Popups
+    popups.forEach(pp => {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, pp.life * 1.6);
+      ctx.font = '800 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000'; ctx.fillText(pp.text, pp.x + 1, pp.y + 1);
+      ctx.fillStyle = pp.color; ctx.fillText(pp.text, pp.x, pp.y);
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  let last = performance.now(), fpsAvg = 60;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    fpsAvg += (1 / Math.max(dt, 0.001) - fpsAvg) * 0.08;
+    document.getElementById('dbgFps').textContent = Math.round(fpsAvg);
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  startWave(1);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
